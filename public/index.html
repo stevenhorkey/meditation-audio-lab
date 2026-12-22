@@ -23,24 +23,24 @@
 <div class="buttons"><button class="primary" id="speakerCheck">Play speaker check</button></div>
 <div class="buttons"><button id="webCue">Try alternate Web Audio cue</button></div>
 <p id="checkStatus" class="status" role="status">Ready to test</p>
-<audio id="checkAudio" preload="auto" src="/cue.mp3?v=2" controls style="width:100%;margin-top:8px"></audio>
-<small><a href="/cue.mp3?v=2" target="_blank" rel="noopener">Open raw voice file</a> · Web Audio is a foreground-only diagnostic, not the locked-screen test.</small>
+<audio id="checkAudio" preload="auto" src="/cue.mp3?v=3" controls style="width:100%;margin-top:8px"></audio>
+<small><a href="/cue.mp3?v=3" target="_blank" rel="noopener">Open raw voice file</a> · Web Audio is a foreground-only diagnostic, not the locked-screen test.</small>
 </section>
 <section class="card">
 <h2>1. Choose audio session</h2>
 <label for="mode">Requested mode</label>
-<select id="mode"><option value="ambient">Ambient — mix with Spotify</option><option value="transient">Transient — may lower Spotify</option><option value="transient-solo">Transient solo — may interrupt Spotify</option><option value="playback">Playback — exclusive control test</option><option value="auto">Automatic — browser default</option></select>
+<select id="mode"><option value="ambient">Ambient — mix with Spotify</option><option value="transient">Transient — may lower Spotify</option><option value="transient-solo">Transient solo — may interrupt Spotify</option><option value="playback" selected>Playback — exclusive control test</option><option value="auto">Automatic — browser default</option></select>
 <p class="muted" id="modeHelp"></p>
 <div class="status" id="api">Checking audio session support…</div>
 </section>
 <section class="card player">
 <h2>2. Play a sample</h2>
-<div class="track"><label for="track">Test audio</label><select id="track"><option value="meditation">90-second meditation (5 voice prompts)</option><option value="cue">Single spoken cue (short test)</option></select></div>
+<div class="track"><label for="engine">Playback engine</label><select id="engine"><option value="web">Web Audio — recommended</option><option value="native">Native media player — comparison</option></select><small id="engineHelp">Uses the same method as the successful alternate cue. Background support is unverified.</small></div><div class="track"><label for="track">Test audio</label><select id="track"><option value="meditation">90-second meditation (5 voice prompts)</option><option value="cue">Single spoken cue (short test)</option></select></div>
 <div class="row"><div class="clock" id="clock">0:00</div><small id="playState" role="status">Ready</small></div>
 <div class="phase" id="phase">Arriving · next prompt at 0:15</div>
 <input class="progress" type="range" min="0" max="90" value="0" step=".1" id="seek" aria-label="Seek audio">
 <div class="timings"><span>0:00</span><span id="duration">1:30</span></div>
-<audio id="audio" preload="auto" src="/meditation.mp3?v=2" playsinline controls style="width:100%;margin-top:10px" aria-label="Native audio player"></audio>
+<audio id="audio" preload="auto" src="/meditation.mp3?v=3" playsinline controls style="width:100%;margin-top:10px" aria-label="Native audio player"></audio>
 <div class="buttons"><button class="primary" id="play">▶ Play</button><button id="stop">Reset</button></div>
 <small style="display:block;margin-top:12px">One pre-rendered audio file, including real silent intervals. Sample voice is synthetic; no paid voice service needed.</small>
 </section>
@@ -68,17 +68,52 @@
 <details open><summary>Playback diagnostics</summary><p class="muted" style="font-size:13px;margin-top:10px">Browser events show audio state, not whether Spotify is actually audible. Results are stored only on this device.</p><div id="device" class="status"></div><div id="log" class="log"></div><div class="buttons"><button id="copyLog">Copy events</button></div></details>
 </section>
 <section class="card"><h2>Test as an installed PWA</h2><p class="muted">In Safari, use Share → Add to Home Screen. Open the new Audio Lab icon, start Spotify separately, and repeat the three scenarios. Compare the results with Safari.</p><small id="offline">Checking offline availability…</small></section>
-<p class="foot">Build 2 · No Spotify login, account permissions, or microphone access. This is an experimental compatibility test, not a full meditation builder.</p>
+<p class="foot">Build 3 · No Spotify login, account permissions, or microphone access. This is an experimental compatibility test, not a full meditation builder.</p>
 </main>
 <script>
 const $=id=>document.getElementById(id);
 const a=$('audio'), check=$('checkAudio'), logEl=$('log'), session=navigator.audioSession;
 const historyKey='audio-lab-results-v1';
 let entries=[], results=[], startedAt=null, testStart=null;
+let webCtx, webNode, webOffset=0, webStart=0, webRunning=false, webLoading=false, webGeneration=0;
+const webBuffers=new Map();
+const webEngine=()=>$('engine').value==='web';
+const webDuration=()=>webBuffers.get($('track').value)?.duration||($('track').value==='cue'?3.63:90.044);
+const webTime=()=>Math.min(webDuration(),webOffset+(webRunning&&webCtx?Math.max(0,webCtx.currentTime-webStart):0));
+const currentPosition=()=>webEngine()?webTime():a.currentTime||0;
+function markTest(){startedAt=Date.now();testStart={mode:$('mode').value,actual:session?.type||'unsupported',track:$('track').value,scenario:$('scenario').value,engine:$('engine').value};}
+function stopWeb(resetPosition=false){
+ const pos=webTime();webGeneration++;webRunning=false;webLoading=false;
+ if(webNode){webNode.onended=null;try{webNode.stop();}catch{}webNode.disconnect();webNode=null;}
+ webOffset=resetPosition?0:pos;
+ if(webCtx&&webCtx.state==='running')webCtx.suspend().catch(()=>{});
+}
+async function playWeb(){
+ if(webRunning||webLoading){stopWeb();update();return;}
+ a.pause();check.pause();if(source){try{source.stop();}catch{}source=null;}
+ if(ctx?.state==='running') ctx.suspend().catch(()=>{});
+ applyMode();
+ const token=++webGeneration;webLoading=true;update();
+ try{
+  const AudioContext=window.AudioContext||window.webkitAudioContext;
+  if(!AudioContext)throw Error('Web Audio unavailable');
+  if(!webCtx){webCtx=new AudioContext();webCtx.onstatechange=()=>{log('Web Audio state '+webCtx.state);update();};}
+  await webCtx.resume();
+  if(token!==webGeneration)return;
+  const track=$('track').value;
+  let buffer=webBuffers.get(track);
+  if(!buffer){const res=await fetch('/'+track+'.mp3?v=3');if(!res.ok)throw Error('Audio fetch '+res.status);buffer=await webCtx.decodeAudioData(await res.arrayBuffer());webBuffers.set(track,buffer);}
+  if(token!==webGeneration)return;
+  if(webOffset>=buffer.duration-.1)webOffset=0;
+  webNode=webCtx.createBufferSource();webNode.buffer=buffer;webNode.connect(webCtx.destination);webStart=webCtx.currentTime;webRunning=true;webLoading=false;
+  webNode.onended=()=>{if(token!==webGeneration)return;webOffset=buffer.duration;webRunning=false;webNode=null;log('Web Audio ended');webCtx.suspend().catch(()=>{});update();};
+  webNode.start(0,webOffset);markTest();log('Web Audio playing @ '+clock(webOffset));update();
+ }catch(e){if(token!==webGeneration)return;stopWeb();update();$('playState').textContent='Failed: '+e.message;log('Web Audio failed: '+e.message);}
+}
 try{results=JSON.parse(localStorage.getItem(historyKey)||'[]');if(!Array.isArray(results))results=[];}catch{}
 const names=['Arriving','Breath awareness','Listening','Body awareness','Integration'];
 const times=[0,15,35,55,75];
-const descriptions={ambient:'Requests mixing without interrupting other apps. Start here.',transient:'Requests brief audio that may duck other audio. Test both the full track and single cue.','transient-solo':'Requests exclusive short audio; Spotify may pause or resume afterward.',playback:'Control condition: ordinary media playback may interrupt Spotify.',auto:'Lets the browser decide how playback interacts with other audio.'};
+const descriptions={ambient:'Requests mixing without interrupting other apps. Try after confirming ordinary playback.',transient:'Requests brief audio that may duck other audio. Test both the full track and single cue.','transient-solo':'Requests exclusive short audio; Spotify may pause or resume afterward.',playback:'Start here to confirm audible playback. Then try Ambient with Spotify.',auto:'Lets the browser decide how playback interacts with other audio.'};
 const isStandalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const stamp=()=>new Date().toLocaleTimeString();
 const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
@@ -90,28 +125,31 @@ function applyMode(set=true){
  catch(e){$('api').textContent='Mode rejected: '+e.message;log('Mode error: '+e.message);}
 }
 function update(){
- const time=a.currentTime||0, dur=Number.isFinite(a.duration)?a.duration:($('track').value==='cue'?5:90);
+ const time=currentPosition(), dur=webEngine()?webDuration():Number.isFinite(a.duration)?a.duration:($('track').value==='cue'?3.63:90);
  $('clock').textContent=clock(time);$('duration').textContent=clock(dur);$('seek').max=dur;$('seek').value=time;
- $('play').textContent=a.paused?'▶ '+(time>0&&time<dur?'Resume':'Play'):'❚❚ Pause';
- $('playState').textContent=a.ended?'Finished':a.paused?(time>0?'Paused':'Ready'):'Playing';
+ const active=webEngine()?(webRunning||webLoading):!a.paused;
+ $('play').textContent=active?'❚❚ Pause':'▶ '+(time>0&&time<dur?'Resume':'Play');
+ $('playState').textContent=webEngine()?(webLoading?'Loading…':webRunning?(webCtx?.state==='running'?'Playing':'Audio interrupted'):time>=dur-.05?'Finished':time>0?'Paused':'Ready'):(a.ended?'Finished':a.paused?(time>0?'Paused':'Ready'):'Playing');
  const i=times.findLastIndex(t=>t<=time);
  $('phase').textContent=$('track').value==='cue'?'Single spoken prompt':names[Math.max(i,0)]+(i<4?' · next prompt at '+clock(times[i+1]):' · final prompt');
 }
-function reset(){a.pause();try{a.currentTime=0;}catch{}startedAt=null;update();log('Reset');}
-$('mode').addEventListener('change',()=>{reset();applyMode();});
-$('track').addEventListener('change',()=>{reset();a.src='/'+$('track').value+'.mp3?v=2';a.load();update();log('Track '+$('track').value);if($('scenario').value!=='Screen on'&&$('track').value==='cue') $('scenario').value='Screen on'; instructions();});
+function reset(){stopWeb(true);a.pause();try{a.currentTime=0;}catch{}startedAt=null;update();log('Reset');}
+$('mode').addEventListener('change',()=>{reset();applyMode(false);});
+$('engine').addEventListener('change',()=>{reset();a.style.display=webEngine()?'none':'block';$('engineHelp').textContent=webEngine()?'Uses the same method as the successful alternate cue. Background support is unverified.':'Tests Safari native media playback for lock-screen compatibility.';update();});
+$('track').addEventListener('change',()=>{reset();a.src='/'+$('track').value+'.mp3?v=3';a.load();update();log('Track '+$('track').value);if($('scenario').value!=='Screen on'&&$('track').value==='cue') $('scenario').value='Screen on'; instructions();});
 $('play').addEventListener('click',async()=>{
+ if(webEngine()){await playWeb();return;}
  if(!a.paused){a.pause();return;}
  check.pause();applyMode();if(a.ended)a.currentTime=0;
- try{startedAt=Date.now();testStart={mode:$('mode').value,actual:session?.type||'unsupported',track:$('track').value,scenario:$('scenario').value};await a.play();}
+ try{markTest();await a.play();}
  catch(e){log('Play failed: '+e.message);$('playState').textContent='Play failed';}
 });
 $('stop').addEventListener('click',reset);
-$('seek').addEventListener('input',()=>{a.currentTime=Number($('seek').value);update();});
+$('seek').addEventListener('change',()=>{const t=Number($('seek').value);if(webEngine()){const resume=webRunning;stopWeb();webOffset=t;if(resume)playWeb();}else a.currentTime=t;update();});
 for(const ev of ['play','playing','pause','ended','waiting','stalled','seeking','seeked','error','loadedmetadata'])a.addEventListener(ev,()=>{log(ev+' @ '+clock(a.currentTime||0)+(ev==='error'?' · code '+a.error?.code:''));update();});
 a.addEventListener('timeupdate',update);
-a.addEventListener('play',()=>{check.pause();applyMode();if(!testStart||testStart.mode!==$('mode').value||testStart.track!==$('track').value||testStart.scenario!==$('scenario').value){startedAt=Date.now();testStart={mode:$('mode').value,actual:session?.type||'unsupported',track:$('track').value,scenario:$('scenario').value};}});
-function baseline(){a.pause();try{if(session)session.type='playback';}catch{}}
+a.addEventListener('play',()=>{if(webEngine()){a.pause();return;}check.pause();if(!testStart||testStart.engine!=='native'||testStart.mode!==$('mode').value||testStart.track!==$('track').value||testStart.scenario!==$('scenario').value){markTest();}});
+function baseline(){stopWeb();a.pause();try{if(session)session.type='playback';}catch{}}
 function checkMessage(msg){$('checkStatus').textContent=msg;log('Speaker check: '+msg);}
 $('speakerCheck').onclick=async()=>{baseline();check.currentTime=0;try{await check.play();checkMessage('Playing spoken sample. Can you hear it?');}catch(e){checkMessage('Playback failed: '+e.message);}};
 check.addEventListener('play',()=>{baseline();checkMessage('Native speaker check playing.');});
@@ -126,18 +164,18 @@ $('webCue').onclick=async()=>{
   await ctx.resume();
   // A short immediate confirmation tone precedes the spoken cue.
   const osc=ctx.createOscillator(),gain=ctx.createGain();osc.frequency.value=440;gain.gain.value=.06;osc.connect(gain).connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.25);
-  const res=await fetch('/cue.mp3?v=2');if(!res.ok)throw Error('Audio fetch '+res.status);
+  const res=await fetch('/cue.mp3?v=3');if(!res.ok)throw Error('Audio fetch '+res.status);
   const buffer=await ctx.decodeAudioData(await res.arrayBuffer());
   source=ctx.createBufferSource();source.buffer=buffer;source.connect(ctx.destination);source.start();checkMessage('Alternate Web Audio cue playing.');
   source.onended=()=>checkMessage('Alternate cue finished.');
  }catch(e){checkMessage('Alternate cue failed: '+e.message);}
 };
-function visibility(){log('Visibility: '+document.visibilityState+' · '+(a.paused?'paused':'playing')+' @ '+clock(a.currentTime||0));update();}
+function visibility(){log('Visibility: '+document.visibilityState+' · '+(webEngine()?(webCtx?.state||'idle'):(a.paused?'paused':'playing'))+' @ '+clock(currentPosition()));update();}
 document.addEventListener('visibilitychange',visibility);window.addEventListener('pagehide',()=>log('pagehide'));window.addEventListener('pageshow',()=>log('pageshow'));
 session?.addEventListener?.('statechange',()=>{$('api').textContent='Requested: '+$('mode').value+' · actual: '+session.type+' · state: '+session.state;log('Audio session '+session.state);});
 function instructions(){
  const selected=$('scenario').value;
- const list=['Start a song in Spotify, then return to Audio Lab.','Select the mode above and tap Play.'];
+ const list=['Start a song in Spotify, then return to Audio Lab.','Select the engine and mode above and tap Play.'];
  if(selected==='Screen on') list.push('Keep this screen open. Listen for both Spotify and the voice.');
  if(selected==='Screen locked')list.push('Use the 90-second track. Lock your iPhone after hearing the first prompt. Listen for prompts at 15, 35 and 55 seconds, then unlock.');
  if(selected==='Switch apps')list.push('Use the 90-second track. After the first prompt, switch to another app or Spotify for at least 40 seconds, then return.');
@@ -147,14 +185,14 @@ function instructions(){
 $('scenario').addEventListener('change',()=>{if($('scenario').value!=='Screen on'&&$('track').value==='cue'){$('track').value='meditation';$('track').dispatchEvent(new Event('change'));}instructions();});
 function renderHistory(){
  $('count').textContent=results.length+' result'+(results.length===1?'':'s');
- $('history').textContent=results.length?results.map(r=>r.date+' · '+r.surface+'\n'+r.mode+' / '+r.actual+' · '+r.track+' · '+r.scenario+'\nSpotify: '+r.spotify+' | Voice: '+r.heard+(r.note?'\n'+r.note:'')).join('\n\n'):'No saved results yet.';
+ $('history').textContent=results.length?results.map(r=>r.date+' · '+r.surface+'\n'+(r.engine||'native')+' · '+r.mode+' / '+r.actual+' · '+r.track+' · '+r.scenario+'\nSpotify: '+r.spotify+' | Voice: '+r.heard+(r.note?'\n'+r.note:'')).join('\n\n'):'No saved results yet.';
  $('export').disabled=!results.length;$('clear').disabled=!results.length;
 }
 $('save').addEventListener('click',()=>{
  if(!$('spotify').value||!$('heard').value){$('saved').textContent='Choose both outcomes first.';return;}
  if(!testStart){$('saved').textContent='Play a sample before saving a result.';return;}
- if(testStart.mode!==$('mode').value||testStart.track!==$('track').value||testStart.scenario!==$('scenario').value){$('saved').textContent='Run playback with the currently chosen mode, track and scenario first.';return;}
- const r={...testStart,date:new Date().toLocaleString(),surface:isStandalone?'Home Screen PWA':'Browser',spotify:$('spotify').value,heard:$('heard').value,note:$('note').value,position:clock(a.currentTime||0),durationSeconds:startedAt?Math.round((Date.now()-startedAt)/1000):null};
+ if(testStart.mode!==$('mode').value||testStart.track!==$('track').value||testStart.scenario!==$('scenario').value||testStart.engine!==$('engine').value){$('saved').textContent='Run playback with the currently chosen mode, track and scenario first.';return;}
+ const r={...testStart,date:new Date().toLocaleString(),surface:isStandalone?'Home Screen PWA':'Browser',spotify:$('spotify').value,heard:$('heard').value,note:$('note').value,position:clock(currentPosition()),durationSeconds:startedAt?Math.round((Date.now()-startedAt)/1000):null};
  results.unshift(r);
  try{localStorage.setItem(historyKey,JSON.stringify(results));$('saved').textContent='Saved on this device.';}catch{$('saved').textContent='Saved for this session only; storage unavailable.';}
  $('spotify').value='';$('heard').value='';$('note').value='';renderHistory();
@@ -164,7 +202,7 @@ $('export').onclick=async()=>{if(await copy('Meditation Audio Lab report\n'+navi
 $('copyLog').onclick=async()=>{const ok=await copy($('device').textContent+'\n'+entries.join('\n'));if(ok)log('Diagnostics copied');};
 $('clear').onclick=()=>{if(confirm('Clear locally stored test results?')){results=[];try{localStorage.removeItem(historyKey);}catch{}renderHistory();$('saved').textContent='History cleared.';}};
 $('device').textContent=(isStandalone?'Installed PWA':'Browser tab')+' · '+(session?'Audio Session supported':'Audio Session unsupported')+' · '+navigator.userAgent;
-applyMode(false);instructions();renderHistory();update();
-if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(()=>navigator.serviceWorker.ready).then(()=>{$('offline').textContent='Offline sample cached and ready. Build 2.';}).catch(e=>{$('offline').textContent='Offline setup unavailable: '+e.message;});}else $('offline').textContent='Offline caching unavailable in this browser.';
+a.style.display=webEngine()?'none':'block';applyMode(false);instructions();renderHistory();update();setInterval(()=>{if(webEngine()&&(webRunning||webLoading))update();},250);
+if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(()=>navigator.serviceWorker.ready).then(()=>{$('offline').textContent='Offline sample cached and ready. Build 3.';}).catch(e=>{$('offline').textContent='Offline setup unavailable: '+e.message;});}else $('offline').textContent='Offline caching unavailable in this browser.';
 </script>
 </body></html>
