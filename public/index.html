@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f3f2ed">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>Meditation Audio Lab</title>
+<style>
+:root{color-scheme:light;--bg:#f3f2ed;--ink:#182d26;--muted:#607069;--green:#214b40;--line:#d8ded4;--card:#fdfdfa}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;line-height:1.45}main{max-width:620px;margin:auto;padding: max(25px,env(safe-area-inset-top)) 18px max(28px,env(safe-area-inset-bottom))}h1{font-size:clamp(30px,7vw,42px);letter-spacing:-1.8px;line-height:1.05;margin:0 0 12px;font-weight:650}h2{font-size:19px;letter-spacing:-.35px;margin:0 0 13px}p{margin:0 0 12px}.muted,small{color:var(--muted)}.brand{display:flex;align-items:center;gap:10px;margin-bottom:24px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;font-weight:700}.brand img{width:32px;height:32px;border-radius:8px}header{margin-bottom:24px}.card{padding:19px;border:1px solid var(--line);border-radius:22px;background:var(--card);margin:12px 0}label{display:block;font-weight:600;font-size:14px;margin-bottom:7px}select,textarea,input,button{font:inherit}select,textarea{width:100%;padding:13px;border:1px solid var(--line);border-radius:12px;background:white;color:var(--ink);min-height:48px}select{margin-bottom:8px}button{border:1px solid var(--line);border-radius:13px;min-height:48px;background:white;color:var(--ink);font-weight:650;padding:12px;cursor:pointer}button:disabled{opacity:.45;cursor:default}button.primary{background:var(--green);color:white;border-color:var(--green)}.buttons{display:flex;gap:8px;margin-top:13px}.buttons button{flex:1}.status{border-radius:12px;background:#eff3eb;padding:11px 12px;font-size:13px;margin-top:12px;overflow-wrap:anywhere}.player{background:var(--green);border:0;color:#fff}.player .muted,.player small{color:#c5d7c9}.player h2{color:#d7e4cf}.clock{font-size:46px;font-weight:600;letter-spacing:-2px;font-variant-numeric:tabular-nums;line-height:1.2;margin-top:6px}.player button{border:1px solid #658275;background:transparent;color:white}.player button.primary{background:#e3ead5;color:#214b40;border-color:#e3ead5}.progress{width:100%;accent-color:#c9d9ad;margin:18px 0 0;min-height:24px}.timings{display:flex;justify-content:space-between;font-size:12px;color:#c5d7c9}.phase{min-height:45px;color:#eaf0e5;font-size:15px;margin-top:8px}.steps{padding-left:20px;margin:0 0 14px}.steps li{padding:4px 0}.result{display:grid;grid-template-columns:1fr;gap:9px}.result label{margin:0}.result select{margin:0}.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.log{font:12px ui-monospace,monospace;color:#3d554a;max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f3ee;padding:12px;border-radius:10px;margin:10px 0 0}.pill{font-size:12px;background:#e1e8d7;color:#274b3d;padding:5px 9px;border-radius:99px}.foot{font-size:13px;color:var(--muted);margin:20px 3px}a{color:var(--green)}details summary{cursor:pointer;font-weight:600}#history{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}.track{margin:0 0 16px}.track label{color:#d7e4cf}.track select{margin-bottom:0}button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #a0b464;outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><img src="/icon.svg" alt=""> Audio Lab</div><h1>Meditation meets music.</h1><p class="muted">Test whether guided audio and Spotify can play together on your iPhone.</p></header>
+<section class="card">
+<h2>1. Choose audio session</h2>
+<label for="mode">Requested mode</label>
+<select id="mode"><option value="ambient">Ambient — mix with Spotify</option><option value="transient">Transient — may lower Spotify</option><option value="transient-solo">Transient solo — may interrupt Spotify</option><option value="playback">Playback — exclusive control test</option><option value="auto">Automatic — browser default</option></select>
+<p class="muted" id="modeHelp"></p>
+<div class="status" id="api">Checking audio session support…</div>
+</section>
+<section class="card player">
+<h2>2. Play a sample</h2>
+<div class="track"><label for="track">Test audio</label><select id="track"><option value="meditation">90-second meditation (5 voice prompts)</option><option value="cue">Single spoken cue (short test)</option></select></div>
+<div class="row"><div class="clock" id="clock">0:00</div><small id="playState" role="status">Ready</small></div>
+<div class="phase" id="phase">Arriving · next prompt at 0:15</div>
+<input class="progress" type="range" min="0" max="90" value="0" step=".1" id="seek" aria-label="Seek audio">
+<div class="timings"><span>0:00</span><span id="duration">1:30</span></div>
+<audio id="audio" preload="metadata" src="/meditation.mp3" playsinline></audio>
+<div class="buttons"><button class="primary" id="play">▶ Play</button><button id="stop">Reset</button></div>
+<small style="display:block;margin-top:12px">One pre-rendered audio file, including real silent intervals. Sample voice is synthetic; no paid voice service needed.</small>
+</section>
+<section class="card">
+<h2>3. Run the test</h2>
+<label for="scenario">Scenario</label>
+<select id="scenario"><option>Screen on</option><option>Screen locked</option><option>Switch apps</option></select>
+<ol class="steps" id="instructions"></ol>
+<div class="result">
+<label for="spotify">What happened to Spotify?</label>
+<select id="spotify"><option value="">Choose outcome…</option><option>Kept playing normally</option><option>Ducked / got quieter</option><option>Paused / stopped</option><option>Resumed after cue</option><option>Other / unsure</option></select>
+<label for="heard">Could you hear the guided voice?</label>
+<select id="heard"><option value="">Choose outcome…</option><option>All expected prompts</option><option>Some, then stopped</option><option>No audible voice</option><option>Not sure</option></select>
+<label for="note">Optional notes</label><textarea id="note" rows="2" placeholder="e.g. second prompt continued after locking"></textarea>
+<button class="primary" id="save">Save result</button>
+<small id="saved" role="status"></small>
+</div>
+</section>
+<section class="card">
+<div class="row"><h2 style="margin:0">Test history</h2><span class="pill" id="count">0 results</span></div>
+<div id="history" style="margin:14px 0">No saved results yet.</div>
+<div class="buttons"><button id="export">Copy report</button><button id="clear">Clear history</button></div>
+</section>
+<section class="card">
+<details open><summary>Playback diagnostics</summary><p class="muted" style="font-size:13px;margin-top:10px">Browser events show audio state, not whether Spotify is actually audible. Results are stored only on this device.</p><div id="device" class="status"></div><div id="log" class="log"></div><div class="buttons"><button id="copyLog">Copy events</button></div></details>
+</section>
+<section class="card"><h2>Test as an installed PWA</h2><p class="muted">In Safari, use Share → Add to Home Screen. Open the new Audio Lab icon, start Spotify separately, and repeat the three scenarios. Compare the results with Safari.</p><small id="offline">Checking offline availability…</small></section>
+<p class="foot">No Spotify login, account permissions, or microphone access. This is an experimental compatibility test, not a full meditation builder.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const a=$('audio'), logEl=$('log'), session=navigator.audioSession;
+const historyKey='audio-lab-results-v1';
+let entries=[], results=[], startedAt=null, testStart=null;
+try{results=JSON.parse(localStorage.getItem(historyKey)||'[]');if(!Array.isArray(results))results=[];}catch{}
+const names=['Arriving','Breath awareness','Listening','Body awareness','Integration'];
+const times=[0,15,35,55,75];
+const descriptions={ambient:'Requests mixing without interrupting other apps. Start here.',transient:'Requests brief audio that may duck other audio. Test both the full track and single cue.','transient-solo':'Requests exclusive short audio; Spotify may pause or resume afterward.',playback:'Control condition: ordinary media playback may interrupt Spotify.',auto:'Lets the browser decide how playback interacts with other audio.'};
+const isStandalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const stamp=()=>new Date().toLocaleTimeString();
+const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+function log(msg){entries.push(stamp()+' · '+msg);if(entries.length>200)entries.shift();logEl.textContent=entries.slice(-30).join('\n');logEl.scrollTop=logEl.scrollHeight;}
+function applyMode(){
+ const v=$('mode').value;$('modeHelp').textContent=descriptions[v];
+ if(!session){$('api').textContent='Audio Session API unavailable · browser default only';return;}
+ try{session.type=v;$('api').textContent='Requested: '+v+' · actual: '+session.type+' · state: '+session.state;log('Requested '+v+' → '+session.type);}
+ catch(e){$('api').textContent='Mode rejected: '+e.message;log('Mode error: '+e.message);}
+}
+function update(){
+ const time=a.currentTime||0, dur=Number.isFinite(a.duration)?a.duration:($('track').value==='cue'?5:90);
+ $('clock').textContent=clock(time);$('duration').textContent=clock(dur);$('seek').max=dur;$('seek').value=time;
+ $('play').textContent=a.paused?'▶ '+(time>0&&time<dur?'Resume':'Play'):'❚❚ Pause';
+ $('playState').textContent=a.ended?'Finished':a.paused?(time>0?'Paused':'Ready'):'Playing';
+ const i=times.findLastIndex(t=>t<=time);
+ $('phase').textContent=$('track').value==='cue'?'Single spoken prompt':names[Math.max(i,0)]+(i<4?' · next prompt at '+clock(times[i+1]):' · final prompt');
+}
+function reset(){a.pause();try{a.currentTime=0;}catch{}startedAt=null;update();log('Reset');}
+$('mode').addEventListener('change',()=>{reset();applyMode();});
+$('track').addEventListener('change',()=>{reset();a.src='/'+$('track').value+'.mp3';a.load();update();log('Track '+$('track').value);if($('scenario').value!=='Screen on'&&$('track').value==='cue') $('scenario').value='Screen on'; instructions();});
+$('play').addEventListener('click',async()=>{
+ if(!a.paused){a.pause();return;}
+ applyMode();if(a.ended)a.currentTime=0;
+ try{startedAt=Date.now();testStart={mode:$('mode').value,actual:session?.type||'unsupported',track:$('track').value,scenario:$('scenario').value};await a.play();}
+ catch(e){log('Play failed: '+e.message);$('playState').textContent='Play failed';}
+});
+$('stop').addEventListener('click',reset);
+$('seek').addEventListener('input',()=>{a.currentTime=Number($('seek').value);update();});
+for(const ev of ['play','playing','pause','ended','waiting','stalled','seeking','seeked','error','loadedmetadata'])a.addEventListener(ev,()=>{log(ev+' @ '+clock(a.currentTime||0)+(ev==='error'?' · code '+a.error?.code:''));update();});
+a.addEventListener('timeupdate',update);
+function visibility(){log('Visibility: '+document.visibilityState+' · '+(a.paused?'paused':'playing')+' @ '+clock(a.currentTime||0));update();}
+document.addEventListener('visibilitychange',visibility);window.addEventListener('pagehide',()=>log('pagehide'));window.addEventListener('pageshow',()=>log('pageshow'));
+session?.addEventListener?.('statechange',()=>{$('api').textContent='Requested: '+$('mode').value+' · actual: '+session.type+' · state: '+session.state;log('Audio session '+session.state);});
+function instructions(){
+ const selected=$('scenario').value;
+ const list=['Start a song in Spotify, then return to Audio Lab.','Select the mode above and tap Play.'];
+ if(selected==='Screen on') list.push('Keep this screen open. Listen for both Spotify and the voice.');
+ if(selected==='Screen locked')list.push('Use the 90-second track. Lock your iPhone after hearing the first prompt. Listen for prompts at 15, 35 and 55 seconds, then unlock.');
+ if(selected==='Switch apps')list.push('Use the 90-second track. After the first prompt, switch to another app or Spotify for at least 40 seconds, then return.');
+ list.push('Record what you actually heard below; repeat with another audio mode.');
+ $('instructions').replaceChildren(...list.map(t=>{const li=document.createElement('li');li.textContent=t;return li;}));
+}
+$('scenario').addEventListener('change',()=>{if($('scenario').value!=='Screen on'&&$('track').value==='cue'){$('track').value='meditation';$('track').dispatchEvent(new Event('change'));}instructions();});
+function renderHistory(){
+ $('count').textContent=results.length+' result'+(results.length===1?'':'s');
+ $('history').textContent=results.length?results.map(r=>r.date+' · '+r.surface+'\n'+r.mode+' / '+r.actual+' · '+r.track+' · '+r.scenario+'\nSpotify: '+r.spotify+' | Voice: '+r.heard+(r.note?'\n'+r.note:'')).join('\n\n'):'No saved results yet.';
+ $('export').disabled=!results.length;$('clear').disabled=!results.length;
+}
+$('save').addEventListener('click',()=>{
+ if(!$('spotify').value||!$('heard').value){$('saved').textContent='Choose both outcomes first.';return;}
+ if(!testStart){$('saved').textContent='Play a sample before saving a result.';return;}
+ if(testStart.mode!==$('mode').value||testStart.track!==$('track').value||testStart.scenario!==$('scenario').value){$('saved').textContent='Run playback with the currently chosen mode, track and scenario first.';return;}
+ const r={...testStart,date:new Date().toLocaleString(),surface:isStandalone?'Home Screen PWA':'Browser',spotify:$('spotify').value,heard:$('heard').value,note:$('note').value,position:clock(a.currentTime||0),durationSeconds:startedAt?Math.round((Date.now()-startedAt)/1000):null};
+ results.unshift(r);
+ try{localStorage.setItem(historyKey,JSON.stringify(results));$('saved').textContent='Saved on this device.';}catch{$('saved').textContent='Saved for this session only; storage unavailable.';}
+ $('spotify').value='';$('heard').value='';$('note').value='';renderHistory();
+});
+async function copy(text){try{await navigator.clipboard.writeText(text);return true;}catch{window.prompt('Copy this report',text);return false;}}
+$('export').onclick=async()=>{if(await copy('Meditation Audio Lab report\n'+navigator.userAgent+'\n\n'+JSON.stringify(results,null,2)))$('saved').textContent='Report copied.';};
+$('copyLog').onclick=async()=>{const ok=await copy($('device').textContent+'\n'+entries.join('\n'));if(ok)log('Diagnostics copied');};
+$('clear').onclick=()=>{if(confirm('Clear locally stored test results?')){results=[];try{localStorage.removeItem(historyKey);}catch{}renderHistory();$('saved').textContent='History cleared.';}};
+$('device').textContent=(isStandalone?'Installed PWA':'Browser tab')+' · '+(session?'Audio Session supported':'Audio Session unsupported')+' · '+navigator.userAgent;
+applyMode();instructions();renderHistory();update();
+if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{$('offline').textContent='Offline sample cached and ready.';}).catch(e=>{$('offline').textContent='Offline setup unavailable: '+e.message;});}else $('offline').textContent='Offline caching unavailable in this browser.';
+</script>
+</body></html>
